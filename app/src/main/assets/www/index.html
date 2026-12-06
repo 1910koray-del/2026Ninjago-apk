@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>NinjaGo Fanatic ArsEmR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; overflow: hidden; background: #090a0f; color: #fff; font-family: system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+    #game-canvas { display: block; width: 100vw; height: 100vh; }
+    .glass-panel { background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(12px); border: 1px solid rgba(251, 191, 36, 0.25); }
+    .char-card.selected { border-color: #fbbf24; background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(15, 23, 42, 0.92)); }
+    .elem-btn.selected { box-shadow: 0 0 12px currentColor; border-width: 2px; }
+    .floating-dmg { position: fixed; pointer-events: none; font-weight: 800; font-size: 1.2rem; text-shadow: 0 2px 4px rgba(0,0,0,0.9); animation: floatUp 0.9s ease-out forwards; z-index: 35; }
+    @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); } 100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); } }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="menu-screen" class="fixed inset-0 z-40 flex items-center justify-center p-3 bg-gradient-to-br from-slate-950/95 via-slate-900/90 to-amber-950/85 overflow-y-auto">
+    <div class="glass-panel w-full max-w-5xl rounded-2xl p-4 sm:p-6 my-auto">
+      <div class="text-center mb-4">
+        <h1 class="text-2xl sm:text-4xl font-extrabold text-amber-400">NinjaGo Fanatic ArsEmR</h1>
+        <p class="text-slate-300 text-xs sm:text-sm mt-1">Kahramanını seç, elementini kuşan, Spinjitzu kasırgasıyla Onileri yen!</p>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-bold text-amber-300">1. Kahraman Seç</h2>
+            <span id="selected-char-badge" class="text-xs text-amber-200 font-semibold">Seçili: Kai</span>
+          </div>
+          <div id="character-grid" class="grid grid-cols-3 gap-2 max-h-[250px] overflow-y-auto pr-1"></div>
+        </div>
+        <div class="lg:col-span-5 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold text-cyan-300 mb-1.5">2. Element Seç</h2>
+            <div id="element-grid" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-emerald-300 mb-1.5">3. Harita</h2>
+            <div id="map-grid" class="grid grid-cols-3 gap-1.5"></div>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button id="start-game-btn" class="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-red-600 text-slate-950 font-extrabold text-base uppercase shadow-lg active:scale-95">Savaşa Başla</button>
+            <button id="open-credits-btn" class="px-4 py-3.5 rounded-xl bg-slate-800 border border-amber-400/40 text-amber-300 font-bold text-xs">Yapımcı</button>
+          </div>
+          <div class="text-center text-xs text-amber-300/80 font-semibold">Yapımcı: Aras Haktanır</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud-overlay" class="hidden fixed inset-0 pointer-events-none z-30 flex flex-col justify-between p-3">
+    <div class="flex items-start justify-between gap-2">
+      <div class="glass-panel rounded-xl p-2.5 pointer-events-auto min-w-[200px]">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <span id="hud-char-avatar" class="text-xl">🥷</span>
+            <div>
+              <div id="hud-char-name" class="font-bold text-sm text-white leading-tight">Kai</div>
+              <div id="hud-map-name" class="text-[11px] text-amber-300">Manastır</div>
+            </div>
+          </div>
+          <button id="hud-menu-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-bold border border-slate-600">Menü</button>
+        </div>
+        <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden mb-1"><div id="hud-hp-bar" class="h-full bg-emerald-400" style="width:100%"></div></div>
+        <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden"><div id="hud-energy-bar" class="h-full bg-amber-400" style="width:100%"></div></div>
+      </div>
+
+      <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-3 pointer-events-auto text-center">
+        <div><div class="text-[10px] text-slate-400">Oni</div><div id="hud-kills" class="text-base font-extrabold text-red-400">0</div></div>
+        <div><div class="text-[10px] text-slate-400">Skor</div><div id="hud-score" class="text-base font-extrabold text-amber-400">0</div></div>
+        <div><div class="text-[10px] text-slate-400">Kombo</div><div id="hud-combo" class="text-base font-extrabold text-cyan-400">x1</div></div>
+      </div>
+
+      <div class="glass-panel rounded-xl p-2 pointer-events-auto flex flex-col gap-1.5">
+        <div class="flex gap-1">
+          <button id="btn-toggle-cam" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-bold">Kamera</button>
+          <button id="btn-toggle-sound" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-bold">🔊</button>
+        </div>
+        <div id="hud-quick-elements" class="flex gap-1"></div>
+      </div>
+    </div>
+
+    <div id="banner-msg" class="self-center px-5 py-2 rounded-xl bg-slate-950/90 border border-amber-400/60 text-amber-300 font-bold text-sm opacity-0 transition-opacity"></div>
+
+    <!-- Android Çift Başparmak Kontrolleri -->
+    <div class="flex items-end justify-between w-full pb-2">
+      <div id="joy-base" class="pointer-events-auto relative w-28 h-28 rounded-full bg-slate-950/65 border-2 border-amber-400/45 flex items-center justify-center">
+        <div id="joy-knob" class="w-12 h-12 rounded-full bg-amber-400 border-2 border-white shadow-lg"></div>
+      </div>
+      <div class="pointer-events-auto grid grid-cols-2 gap-2">
+        <button id="act-blast" class="w-14 h-14 rounded-2xl bg-slate-950/85 border border-cyan-400 text-cyan-300 font-bold text-xs">Element</button>
+        <button id="act-jump" class="w-14 h-14 rounded-2xl bg-slate-950/85 border border-emerald-400 text-emerald-300 font-bold text-xs">Zıpla</button>
+        <button id="act-melee" class="w-14 h-14 rounded-2xl bg-slate-950/85 border border-slate-400 text-white font-bold text-xs">Katana</button>
+        <button id="act-spinjitzu" class="w-14 h-14 rounded-2xl bg-amber-500 border-2 border-amber-200 text-slate-950 font-extrabold text-xs">Spinjitzu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sağ yarı ekran dokunmatik kamera döndürme alanı -->
+  <div id="touch-look-zone" class="hidden fixed top-20 right-0 bottom-40 left-1/2 z-20"></div>
+
+  <div id="gameover-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+    <div class="glass-panel max-w-sm w-full rounded-2xl p-6 text-center">
+      <h2 class="text-2xl font-extrabold text-red-400 mb-2">Oniler Seni Alt Etti!</h2>
+      <p class="text-slate-300 text-xs mb-4">Skor: <span id="go-score" class="text-amber-400 font-bold">0</span> · Yenilen Oni: <span id="go-kills" class="text-red-400 font-bold">0</span></p>
+      <div class="flex gap-2">
+        <button id="respawn-btn" class="flex-1 py-3 rounded-xl bg-amber-500 text-slate-950 font-extrabold">Yeniden Doğ</button>
+        <button id="go-menu-btn" class="px-4 py-3 rounded-xl bg-slate-800 text-white font-bold text-sm">Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="victory-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+    <div class="glass-panel max-w-md w-full rounded-2xl p-6 text-center border-2 border-amber-400/60">
+      <h2 class="text-2xl font-extrabold text-amber-400 mb-2">Oni Lordu Yenildi!</h2>
+      <p class="text-slate-200 text-xs mb-3">Skor: <span id="vic-score" class="text-amber-400 font-bold">0</span> · Yapımcı: Aras Haktanır</p>
+      <div class="flex gap-2">
+        <button id="continue-play-btn" class="flex-1 py-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold">Devam Et</button>
+        <button id="vic-menu-btn" class="px-4 py-3 rounded-xl bg-slate-800 text-white font-bold text-sm">Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="credits-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+    <div class="glass-panel max-w-sm w-full rounded-2xl p-6 text-center">
+      <h3 class="text-xl font-extrabold text-amber-400 mb-2">NinjaGo Fanatic ArsEmR</h3>
+      <p class="text-white text-base font-bold mb-4">Yapımcı: Aras Haktanır</p>
+      <button id="close-credits-btn" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold">Kapat</button>
+    </div>
+  </div>
+
+  <script>
+    const CHARACTERS = [
+      { id: 'kai', name: 'Kai', title: 'Ateş', icon: '🔥', suitColor: 0xdc2626, accentColor: 0xfbbf24, hoodColor: 0xb91c1c },
+      { id: 'jay', name: 'Jay', title: 'Yıldırım', icon: '⚡', suitColor: 0x2563eb, accentColor: 0x38bdf8, hoodColor: 0x1d4ed8 },
+      { id: 'cole', name: 'Cole', title: 'Toprak', icon: '🪨', suitColor: 0x1f2937, accentColor: 0xf97316, hoodColor: 0x111827 },
+      { id: 'zane', name: 'Zane', title: 'Buz', icon: '❄️', suitColor: 0xf8fafc, accentColor: 0x38bdf8, hoodColor: 0xe2e8f0 },
+      { id: 'lloyd', name: 'Lloyd', title: 'Yeşil Ninja', icon: '🐉', suitColor: 0x16a34a, accentColor: 0xfacc15, hoodColor: 0x15803d },
+      { id: 'nya', name: 'Nya', title: 'Su', icon: '💧', suitColor: 0x0891b2, accentColor: 0x991b1b, hoodColor: 0x0e7490 },
+      { id: 'wu', name: 'Master Wu', title: 'Usta', icon: '🎋', suitColor: 0xfef3c7, accentColor: 0xd97706, hoodColor: 0xfde68a, isWu: true },
+      { id: 'emir', name: 'Emir', title: 'Gölge Yıldızı', icon: '🌟', suitColor: 0x4f46e5, accentColor: 0xf59e0b, hoodColor: 0x312e81, isCustom: true },
+      { id: 'aras', name: 'Aras', title: 'Siber Ejderha', icon: '🐲', suitColor: 0x0d9488, accentColor: 0xf43f5e, hoodColor: 0x115e59, isCustom: true }
+    ];
+    const ELEMENTS = [
+      { id: 'fire', name: 'Ateş', icon: '🔥', color: 0xff4500, glow: '#ff6b35' },
+      { id: 'lightning', name: 'Yıldırım', icon: '⚡', color: 0x38bdf8, glow: '#38bdf8' },
+      { id: 'earth', name: 'Toprak', icon: '🪨', color: 0xd97706, glow: '#f59e0b' },
+      { id: 'ice', name: 'Buz', icon: '❄️', color: 0x7dd3fc, glow: '#bae6fd' },
+      { id: 'energy', name: 'Enerji', icon: '💚', color: 0x22c55e, glow: '#4ade80' },
+      { id: 'water', name: 'Su', icon: '🌊', color: 0x0284c7, glow: '#0ea5e9' },
+      { id: 'golden', name: 'Altın', icon: '✨', color: 0xfacc15, glow: '#fde047' },
+      { id: 'darkness', name: 'Oni', icon: '🟣', color: 0xa855f7, glow: '#c084fc' }
+    ];
+    const MAPS = [
+      { id: 'monastery', name: 'Manastır', icon: '🏯', sky: 0x1e293b, fog: 0x1e293b, ground: 0x78716c },
+      { id: 'city', name: 'Şehir', icon: '🏙️', sky: 0x090d16, fog: 0x0f172a, ground: 0x1e293b },
+      { id: 'temple', name: 'Oni Tapınağı', icon: '👹', sky: 0x1a091d, fog: 0x2e1035, ground: 0x27192c }
+    ];
+    const gs = { started: false, selectedChar: CHARACTERS[0], selectedElem: ELEMENTS[0], currentMap: MAPS[0], cameraMode: 'third', hp: 100, maxHp: 100, energy: 100, maxEnergy: 100, kills: 0, score: 0, combo: 1, comboTimer: 0, isSpinjitzu: false, spinjitzuTimer: 0, attackCooldown: 0, blastCooldown: 0, slashAnimTimer: 0, yaw: 0, pitch: 0.15, joyX: 0, joyY: 0, sound: true };
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 350);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.9));
+    const dl = new THREE.DirectionalLight(0xfffbeb, 1.1);
+    dl.position.set(30, 50, 30);
+    scene.add(dl);
+    const mapGroup = new THREE.Group();
+    const playerGroup = new THREE.Group();
+    scene.add(mapGroup, playerGroup, camera);
+    const enemies = [], projectiles = [], particles = [], obstacles = [];
+    const pos = new THREE.Vector3(0, 0, 12), vel = new THREE.Vector3();
+    let onGround = true, playerBodyGroup = new THREE.Group(), spinjitzuVortex = new THREE.Group();
+
+    function showBanner(t) {
+      const b = document.getElementById('banner-msg');
+      b.textContent = t; b.style.opacity = '1';
+      setTimeout(() => { b.style.opacity = '0'; }, 2000);
+    }
+    function buildPlayer() {
+      while (playerGroup.children.length) playerGroup.remove(playerGroup.children[0]);
+      playerBodyGroup = new THREE.Group();
+      const s = new THREE.MeshStandardMaterial({ color: gs.selectedChar.suitColor });
+      const a = new THREE.MeshStandardMaterial({ color: gs.selectedChar.accentColor });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.52), s); torso.position.y = 1.45;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), new THREE.MeshStandardMaterial({ color: gs.selectedChar.hoodColor })); head.position.y = 2.4;
+      const sword = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 1.4), new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: gs.selectedElem.color, emissiveIntensity: 0.7 })); sword.position.set(0.7, 1.4, -0.7);
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.2, 0.56), a); belt.position.y = 0.95;
+      playerBodyGroup.add(torso, head, sword, belt);
+      playerGroup.add(playerBodyGroup);
+      spinjitzuVortex = new THREE.Group();
+      for (let i = 0; i < 5; i++) {
+        const torus = new THREE.Mesh(new THREE.TorusGeometry(0.7 + i * 0.3, 0.08, 8, 20), new THREE.MeshBasicMaterial({ color: gs.selectedElem.color, transparent: true, opacity: 0.75 }));
+        torus.rotation.x = Math.PI / 2; torus.position.y = 0.4 + i * 0.4;
+        spinjitzuVortex.add(torus);
+      }
+      spinjitzuVortex.visible = false;
+      playerGroup.add(spinjitzuVortex);
+    }
+    function buildMap(m) {
+      while (mapGroup.children.length) mapGroup.remove(mapGroup.children[0]);
+      obstacles.length = 0;
+      scene.background = new THREE.Color(m.sky);
+      scene.fog = new THREE.FogExp2(m.fog, 0.012);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ color: m.ground }));
+      floor.rotation.x = -Math.PI / 2;
+      mapGroup.add(floor);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const px = Math.cos(ang) * 26, pz = Math.sin(ang) * 26;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(3, 8, 3), new THREE.MeshStandardMaterial({ color: m.id === 'city' ? 0x1e293b : m.id === 'temple' ? 0x581c87 : 0x991b1b }));
+        p.position.set(px, 4, pz);
+        mapGroup.add(p);
+        obstacles.push({ x: px, z: pz, r: 2.2 });
+      }
+    }
+    function spawnOni(boss = false) {
+      if (enemies.length >= 6) return;
+      const g = new THREE.Group();
+      const sc = boss ? 1.8 : 1;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1.1 * sc, 1.8 * sc, 0.7 * sc), new THREE.MeshStandardMaterial({ color: boss ? 0x3b0764 : 0x18181b }));
+      b.position.y = 1.1 * sc; g.add(b);
+      const ang = Math.random() * Math.PI * 2;
+      g.position.set(pos.x + Math.cos(ang) * 22, 0, pos.z + Math.sin(ang) * 22);
+      scene.add(g);
+      enemies.push({ mesh: g, hp: boss ? 220 : 60, speed: boss ? 4.2 : 5.2, isBoss: boss, hitCooldown: 0 });
+    }
+    function dmgEnemy(e, amt) {
+      e.hp -= amt; gs.combo += 1; gs.comboTimer = 3; gs.energy = Math.min(100, gs.energy + 6);
+      if (e.hp <= 0) {
+        scene.remove(e.mesh);
+        enemies.splice(enemies.indexOf(e), 1);
+        gs.kills += 1; gs.score += (e.isBoss ? 500 : 100) * gs.combo;
+        if (e.isBoss && gs.currentMap.id === 'temple') {
+          gs.started = false;
+          document.getElementById('vic-score').textContent = gs.score;
+          document.getElementById('victory-modal').classList.remove('hidden');
+        }
+      }
+    }
+    function melee() {
+      if (!gs.started || gs.attackCooldown > 0) return;
+      gs.attackCooldown = 0.35;
+      const fwd = new THREE.Vector3(-Math.sin(gs.yaw), 0, -Math.cos(gs.yaw));
+      const c = pos.clone().addScaledVector(fwd, 2.2);
+      enemies.slice().forEach(e => { if (e.mesh.position.distanceTo(c) < 3) dmgEnemy(e, 32); });
+    }
+    function blast() {
+      if (!gs.started || gs.blastCooldown > 0) return;
+      gs.blastCooldown = 0.45;
+      const dir = new THREE.Vector3(-Math.sin(gs.yaw), 0, -Math.cos(gs.yaw)).normalize();
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.45), new THREE.MeshBasicMaterial({ color: gs.selectedElem.color }));
+      mesh.position.copy(pos).add(new THREE.Vector3(0, 1.4, 0));
+      scene.add(mesh);
+      projectiles.push({ mesh, vel: dir.multiplyScalar(32), life: 1.6 });
+    }
+    function spinjitzu() {
+      if (!gs.started || gs.isSpinjitzu || gs.energy < 25) return;
+      gs.isSpinjitzu = true; gs.spinjitzuTimer = 4.2; spinjitzuVortex.visible = true;
+      showBanner('🌪️ SPİNJİTSU!');
+    }
+    function renderMenu() {
+      const cg = document.getElementById('character-grid'); cg.innerHTML = '';
+      CHARACTERS.forEach(c => {
+        const d = document.createElement('button');
+        d.className = 'char-card rounded-xl p-2 border border-slate-700 bg-slate-900/80 text-center ' + (gs.selectedChar.id === c.id ? 'selected' : '');
+        d.innerHTML = '<div class="text-2xl">' + c.icon + '</div><div class="text-xs font-bold text-white">' + c.name + '</div>';
+        d.onclick = () => { gs.selectedChar = c; document.getElementById('selected-char-badge').textContent = 'Seçili: ' + c.name; renderMenu(); };
+        cg.appendChild(d);
+      });
+      const eg = document.getElementById('element-grid'); eg.innerHTML = '';
+      ELEMENTS.forEach(el => {
+        const b = document.createElement('button');
+        b.className = 'elem-btn rounded-lg px-2.5 py-2 border border-slate-700 bg-slate-900/80 text-xs font-bold flex items-center gap-1.5 ' + (gs.selectedElem.id === el.id ? 'selected border-amber-400' : '');
+        b.innerHTML = '<span>' + el.icon + '</span><span>' + el.name + '</span>';
+        b.onclick = () => { gs.selectedElem = el; renderMenu(); };
+        eg.appendChild(b);
+      });
+      const mg = document.getElementById('map-grid'); mg.innerHTML = '';
+      MAPS.forEach(m => {
+        const b = document.createElement('button');
+        b.className = 'rounded-lg p-2 border text-xs font-bold ' + (gs.currentMap.id === m.id ? 'border-emerald-400 bg-emerald-500/20' : 'border-slate-700 bg-slate-900/80');
+        b.textContent = m.icon + ' ' + m.name;
+        b.onclick = () => { gs.currentMap = m; renderMenu(); };
+        mg.appendChild(b);
+      });
+    }
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space' && onGround) { vel.y = 13; onGround = false; } if (e.code === 'KeyF') melee(); if (e.code === 'KeyE') blast(); if (e.code === 'KeyR') spinjitzu(); });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // Android Joystick & Touch Look
+    const joyBase = document.getElementById('joy-base'), joyKnob = document.getElementById('joy-knob');
+    let joyPid = null, lookPid = null, lastLook = { x: 0, y: 0 };
+    joyBase.addEventListener('pointerdown', e => { joyPid = e.pointerId; joyBase.setPointerCapture(e.pointerId); });
+    joyBase.addEventListener('pointermove', e => {
+      if (joyPid !== e.pointerId) return;
+      const r = joyBase.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const dist = Math.hypot(dx, dy); if (dist > 38) { dx = (dx / dist) * 38; dy = (dy / dist) * 38; }
+      joyKnob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      gs.joyX = dx / 38; gs.joyY = dy / 38;
+    });
+    const resetJoy = () => { joyPid = null; joyKnob.style.transform = 'translate(0,0)'; gs.joyX = 0; gs.joyY = 0; };
+    joyBase.addEventListener('pointerup', resetJoy); joyBase.addEventListener('pointercancel', resetJoy);
+
+    const lookZone = document.getElementById('touch-look-zone');
+    lookZone.addEventListener('pointerdown', e => { lookPid = e.pointerId; lastLook = { x: e.clientX, y: e.clientY }; lookZone.setPointerCapture(e.pointerId); });
+    lookZone.addEventListener('pointermove', e => {
+      if (lookPid !== e.pointerId) return;
+      gs.yaw -= (e.clientX - lastLook.x) * 0.0065;
+      gs.pitch = Math.max(-0.5, Math.min(0.8, gs.pitch + (e.clientY - lastLook.y) * 0.005));
+      lastLook = { x: e.clientX, y: e.clientY };
+    });
+    lookZone.addEventListener('pointerup', () => { lookPid = null; });
+
+    document.getElementById('act-melee').onclick = melee;
+    document.getElementById('act-blast').onclick = blast;
+    document.getElementById('act-spinjitzu').onclick = spinjitzu;
+    document.getElementById('act-jump').onclick = () => { if (onGround) { vel.y = 13; onGround = false; } };
+    document.getElementById('btn-toggle-cam').onclick = () => { gs.cameraMode = gs.cameraMode === 'third' ? 'first' : 'third'; playerBodyGroup.visible = gs.cameraMode === 'third'; };
+    document.getElementById('start-game-btn').onclick = () => {
+      gs.started = true; gs.hp = 100; gs.energy = 100; gs.kills = 0; gs.score = 0; gs.combo = 1;
+      document.getElementById('menu-screen').classList.add('hidden');
+      document.getElementById('hud-overlay').classList.remove('hidden');
+      document.getElementById('touch-look-zone').classList.remove('hidden');
+      buildPlayer(); buildMap(gs.currentMap);
+      enemies.forEach(e => scene.remove(e.mesh)); enemies.length = 0;
+      for (let i = 0; i < 3; i++) spawnOni(false);
+      if (gs.currentMap.id === 'temple') spawnOni(true);
+    };
+    document.getElementById('hud-menu-btn').onclick = () => {
+      gs.started = false;
+      document.getElementById('hud-overlay').classList.add('hidden');
+      document.getElementById('touch-look-zone').classList.add('hidden');
+      document.getElementById('menu-screen').classList.remove('hidden');
+    };
+    document.getElementById('respawn-btn').onclick = () => { gs.hp = 100; gs.started = true; pos.set(0,0,12); document.getElementById('gameover-modal').classList.add('hidden'); };
+    document.getElementById('go-menu-btn').onclick = () => { document.getElementById('gameover-modal').classList.add('hidden'); document.getElementById('hud-menu-btn').click(); };
+    document.getElementById('continue-play-btn').onclick = () => { gs.started = true; document.getElementById('victory-modal').classList.add('hidden'); };
+    document.getElementById('vic-menu-btn').onclick = () => { document.getElementById('victory-modal').classList.add('hidden'); document.getElementById('hud-menu-btn').click(); };
+    document.getElementById('open-credits-btn').onclick = () => document.getElementById('credits-modal').classList.remove('hidden');
+    document.getElementById('close-credits-btn').onclick = () => document.getElementById('credits-modal').classList.add('hidden');
+
+    const clock = new THREE.Clock();
+    let spawnT = 0;
+    function loop() {
+      requestAnimationFrame(loop);
+      const dt = Math.min(clock.getDelta(), 0.05), el = clock.getElapsedTime();
+      if (!gs.started) {
+        camera.position.set(Math.sin(el * 0.25) * 26, 12, Math.cos(el * 0.25) * 26);
+        camera.lookAt(0, 2, 0); renderer.render(scene, camera); return;
+      }
+      const fwd = new THREE.Vector3(-Math.sin(gs.yaw), 0, -Math.cos(gs.yaw)), rgt = new THREE.Vector3(Math.cos(gs.yaw), 0, -Math.sin(gs.yaw));
+      const md = new THREE.Vector3();
+      if (keys['KeyW']) md.add(fwd); if (keys['KeyS']) md.sub(fwd); if (keys['KeyD']) md.add(rgt); if (keys['KeyA']) md.sub(rgt);
+      if (Math.abs(gs.joyX) > 0.08 || Math.abs(gs.joyY) > 0.08) { md.addScaledVector(rgt, gs.joyX); md.addScaledVector(fwd, -gs.joyY); }
+      if (md.lengthSq() > 0) { md.normalize(); pos.addScaledVector(md, 13 * (gs.isSpinjitzu ? 1.5 : 1) * dt); }
+      vel.y -= 30 * dt; pos.y += vel.y * dt; if (pos.y <= 0) { pos.y = 0; vel.y = 0; onGround = true; }
+      playerGroup.position.copy(pos);
+      if (gs.isSpinjitzu) {
+        gs.spinjitzuTimer -= dt; gs.energy = Math.max(0, gs.energy - 16 * dt);
+        playerBodyGroup.rotation.y += 24 * dt; spinjitzuVortex.rotation.y -= 20 * dt;
+        enemies.slice().forEach(e => { if (e.mesh.position.distanceTo(pos) < 4.2) dmgEnemy(e, 14 * dt * 6); });
+        if (gs.spinjitzuTimer <= 0 || gs.energy <= 0) { gs.isSpinjitzu = false; spinjitzuVortex.visible = false; }
+      } else { playerGroup.rotation.y = gs.yaw; playerBodyGroup.rotation.y = 0; gs.energy = Math.min(100, gs.energy + 6 * dt); }
+      if (gs.attackCooldown > 0) gs.attackCooldown -= dt; if (gs.blastCooldown > 0) gs.blastCooldown -= dt;
+      if (gs.comboTimer > 0) { gs.comboTimer -= dt; if (gs.comboTimer <= 0) gs.combo = 1; }
+      if (gs.cameraMode === 'third') {
+        camera.position.lerp(new THREE.Vector3(pos.x + Math.sin(gs.yaw) * 6.5, Math.max(1.5, pos.y + 3 + Math.sin(gs.pitch) * 3), pos.z + Math.cos(gs.yaw) * 6.5), 0.25);
+        camera.lookAt(pos.x - Math.sin(gs.yaw) * 4, pos.y + 1.8, pos.z - Math.cos(gs.yaw) * 4);
+      } else {
+        camera.position.set(pos.x, pos.y + 2.1, pos.z);
+        camera.lookAt(pos.x - Math.sin(gs.yaw) * 10, pos.y + 2.1 - Math.sin(gs.pitch) * 10, pos.z - Math.cos(gs.yaw) * 10);
+      }
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i]; p.mesh.position.addScaledVector(p.vel, dt); p.life -= dt;
+        let hit = false;
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          if (p.mesh.position.distanceTo(enemies[j].mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0))) < 1.8) { dmgEnemy(enemies[j], 42); hit = true; break; }
+        }
+        if (hit || p.life <= 0) { scene.remove(p.mesh); projectiles.splice(i, 1); }
+      }
+      spawnT -= dt; if (spawnT <= 0) { spawnT = 4.2; spawnOni(gs.currentMap.id === 'temple' && Math.random() < 0.25 && !enemies.some(e => e.isBoss)); }
+      enemies.forEach(e => {
+        const d = pos.clone().sub(e.mesh.position); d.y = 0;
+        if (d.length() > 1.7) { d.normalize(); e.mesh.position.addScaledVector(d, e.speed * dt); e.mesh.lookAt(pos.x, 0, pos.z); }
+        else if (!gs.isSpinjitzu) {
+          e.hitCooldown -= dt;
+          if (e.hitCooldown <= 0) { e.hitCooldown = 1.1; gs.hp -= e.isBoss ? 14 : 7; if (gs.hp <= 0) { gs.hp = 0; gs.started = false; document.getElementById('go-kills').textContent = gs.kills; document.getElementById('go-score').textContent = gs.score; document.getElementById('gameover-modal').classList.remove('hidden'); } }
+        }
+      });
+      document.getElementById('hud-char-avatar').textContent = gs.selectedChar.icon;
+      document.getElementById('hud-char-name').textContent = gs.selectedChar.name;
+      document.getElementById('hud-map-name').textContent = gs.currentMap.name;
+      document.getElementById('hud-hp-bar').style.width = Math.max(0, gs.hp) + '%';
+      document.getElementById('hud-energy-bar').style.width = Math.max(0, gs.energy) + '%';
+      document.getElementById('hud-kills').textContent = gs.kills;
+      document.getElementById('hud-score').textContent = gs.score;
+      document.getElementById('hud-combo').textContent = 'x' + gs.combo;
+      renderer.render(scene, camera);
+    }
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+    renderMenu(); buildMap(MAPS[0]); loop();
+  </script>
+</body>
+</html>
